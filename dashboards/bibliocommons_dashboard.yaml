@@ -1,0 +1,98 @@
+# Ready-to-paste Home Assistant Lovelace Dashboard View for BiblioCommons Library
+# Uses only built-in Home Assistant cards (no custom Lovelace cards required).
+# Adjust entity prefixes (`wccls_library_*`) if you gave your account a custom display name.
+
+title: Library
+path: library
+icon: mdi:bookshelf
+cards:
+  - type: grid
+    columns: 4
+    square: false
+    cards:
+      - type: tile
+        entity: sensor.wccls_library_loans
+        name: Checked Out
+        color: blue
+      - type: tile
+        entity: sensor.wccls_library_overdue_loans
+        name: Overdue
+        color: red
+      - type: tile
+        entity: sensor.wccls_library_due_soon_loans
+        name: Due Soon
+        color: amber
+      - type: tile
+        entity: sensor.wccls_library_holds_ready_for_pickup
+        name: Ready for Pickup
+        color: green
+
+  - type: horizontal-stack
+    cards:
+      - type: button
+        name: Refresh Library
+        icon: mdi:refresh
+        tap_action:
+          action: perform-action
+          perform_action: bibliocommons.refresh
+      - type: button
+        name: Renew Due Soon
+        icon: mdi:autorenew
+        tap_action:
+          action: perform-action
+          perform_action: bibliocommons.renew_all_eligible
+          data:
+            due_soon_only: true
+            
+  - type: markdown
+    title: Checked Out Items
+    content: >-
+      {% set items = state_attr('sensor.wccls_library_loans', 'items') | default([]) %}
+      {% if items | length == 0 %}
+      No items currently checked out.
+      {% else %}
+      | Status | Title | Due Date | Renewals |
+      | :--- | :--- | :--- | :---: |
+      {% for item in items -%}
+      {%- if item.overdue -%}
+        {%- set badge = '🔴 OVERDUE' -%}
+      {%- elif item.due_soon -%}
+        {%- set badge = '🟠 Due soon' -%}
+      {%- else -%}
+        {%- set badge = '🟢 Out' -%}
+      {%- endif -%}
+      | {{ badge }} | **{{ item.title }}**{% if item.author %} — *{{ item.author }}*{% endif %} | {{ item.due_date or '—' }} | {{ item.times_renewed }}{% if item.renewable %} ↻{% endif %} |
+      {% endfor %}
+      {% endif %}
+
+  - type: markdown
+    title: Holds & Pickups
+    content: >-
+      {% set items = state_attr('sensor.wccls_library_holds', 'items') | default([]) %}
+      {% if items | length == 0 %}
+      No active holds.
+      {% else %}
+      | Status | Title | Details |
+      | :--- | :--- | :--- |
+      {% for item in items -%}
+      {%- if item.status == 'READY_FOR_PICKUP' -%}
+        {%- set badge = '✅ Ready' -%}
+        {%- set detail = (item.pickup_branch or 'Branch') ~ (' (by ' ~ item.expiry_date ~ ')' if item.expiry_date else '') -%}
+      {%- elif item.status == 'IN_TRANSIT' -%}
+        {%- set badge = '🚚 In transit' -%}
+        {%- set detail = item.pickup_branch or '' -%}
+      {%- elif item.status == 'SUSPENDED' -%}
+        {%- set badge = '⏸️ Paused' -%}
+        {%- set detail = '' -%}
+      {%- else -%}
+        {%- set badge = '⏳ Waiting' -%}
+        {%- set detail = ('#' ~ item.position ~ ' in queue') if item.position else '' -%}
+      {%- endif -%}
+      | {{ badge }} | **{{ item.title }}**{% if item.author %} — *{{ item.author }}*{% endif %} | {{ detail }} |
+      {% endfor %}
+      {% endif %}
+
+  - type: calendar
+    initial_view: listWeek
+    entities:
+      - calendar.wccls_library_due_dates

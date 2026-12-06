@@ -1,0 +1,44 @@
+renew_loan:
+  name: Renew loan
+  description: Renew one or more specific checked-out items by checkout ID.
+  fields:
+    checkout_ids:
+      name: Checkout IDs
+      description: One or more checkout_id values from the loans sensor's items attribute.
+      required: true
+      selector:
+        object:
+    config_entry_id:
+      name: Library account entry ID
+      description: Optional Home Assistant config entry ID if you have multiple library cards configured.
+      required: false
+      selector:
+        text:
+
+renew_all_eligible:
+  name: Renew all eligible loans
+  description: Renew all currently renewable checkouts on your BiblioCommons account(s).
+  fields:
+    due_soon_only:
+      name: Due soon or overdue only
+      description: Only renew items that are overdue or due within the configured due-soon threshold.
+      default: false
+      selector:
+        boolean:
+    config_entry_id:
+      name: Library account entry ID
+      description: Optional Home Assistant config entry ID if you have multiple library cards configured.
+      required: false
+      selector:
+        text:
+
+refresh:
+  name: Refresh library account
+  description: Immediately fetch the latest loans, holds, and fines from BiblioCommons.
+  fields:
+    config_entry_id:
+      name: Library account entry ID
+      description: Optional Home Assistant config entry ID if you have multiple library cards configured.
+      required: false
+      selector:
+        text:

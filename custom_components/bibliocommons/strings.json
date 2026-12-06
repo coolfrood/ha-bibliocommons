@@ -1,0 +1,47 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect to BiblioCommons Library",
+        "description": "Enter your BiblioCommons library subdomain (e.g., wccls for wccls.bibliocommons.com, seattle, sfpl) and your library card credentials. Credentials are stored locally in Home Assistant only.",
+        "data": {
+          "library_subdomain": "Library subdomain",
+          "account_name": "Account display name (optional)",
+          "username": "Library card number or username",
+          "pin": "PIN / Password",
+          "scan_interval": "Refresh interval (minutes)",
+          "due_soon_days": "Due soon warning window (days)"
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate {library} Library",
+        "description": "Your library session or PIN is no longer valid. Please enter your updated credentials.",
+        "data": {
+          "username": "Library card number or username",
+          "pin": "PIN / Password"
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Could not connect to the library's BiblioCommons portal. Check the library subdomain and try again.",
+      "invalid_auth": "Invalid library card number/username or PIN.",
+      "invalid_subdomain": "Enter a valid library subdomain (for example: wccls).",
+      "unknown": "An unexpected error occurred. Check the Home Assistant logs for details."
+    },
+    "abort": {
+      "already_configured": "This library account is already configured.",
+      "reauth_successful": "Re-authentication was successful."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "BiblioCommons Library Options",
+        "data": {
+          "scan_interval": "Refresh interval (minutes)",
+          "due_soon_days": "Due soon warning window (days)"
+        }
+      }
+    }
+  }
+}
