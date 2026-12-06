@@ -3,7 +3,7 @@
  * Editorial, zero-dependency Shadow DOM Web Component bundled with ha-bibliocommons.
  */
 
-const CARD_VERSION = "0.2.2";
+const CARD_VERSION = "0.2.3";
 
 const COVER_PALETTES = [
   ["#2c3539", "#1d2427"],
@@ -497,9 +497,8 @@ class BiblioCommonsLibraryCard extends HTMLElement {
       <style>
         :host {
           display: block;
-          font-family: var(--paper-font-body1_-_font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+          font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif));
           color: var(--primary-text-color);
-          --bc-serif: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
           --bc-ink: var(--primary-text-color, #18181b);
           --bc-muted: var(--secondary-text-color, #6b7280);
           --bc-surface: var(--card-background-color, #ffffff);
@@ -533,11 +532,10 @@ class BiblioCommonsLibraryCard extends HTMLElement {
           margin-bottom: 4px;
         }
         .masthead-title {
-          font-family: var(--bc-serif);
-          font-size: 34px;
-          font-weight: 400;
-          letter-spacing: -0.02em;
-          line-height: 1.08;
+          font-size: 28px;
+          font-weight: 500;
+          letter-spacing: -0.015em;
+          line-height: 1.15;
           margin: 0;
           color: var(--bc-ink);
         }
@@ -613,10 +611,10 @@ class BiblioCommonsLibraryCard extends HTMLElement {
           background: var(--bc-ink);
         }
         .ledger-num {
-          font-family: var(--bc-serif);
-          font-size: 30px;
-          font-weight: 400;
-          line-height: 1.05;
+          font-size: 28px;
+          font-weight: 500;
+          line-height: 1.1;
+          letter-spacing: -0.02em;
           font-variant-numeric: tabular-nums;
           color: var(--bc-ink);
         }
@@ -773,9 +771,9 @@ class BiblioCommonsLibraryCard extends HTMLElement {
           flex-wrap: wrap;
         }
         .group-date {
-          font-family: var(--bc-serif);
-          font-size: 19px;
-          font-weight: 400;
+          font-size: 16px;
+          font-weight: 600;
+          letter-spacing: -0.01em;
           margin: 0;
           color: var(--bc-ink);
         }
@@ -843,8 +841,8 @@ class BiblioCommonsLibraryCard extends HTMLElement {
           text-align: center;
         }
         .cover-monogram {
-          font-family: var(--bc-serif);
-          font-size: 20px;
+          font-size: 18px;
+          font-weight: 600;
           letter-spacing: 0.04em;
         }
         .cover-rule {
@@ -989,8 +987,8 @@ class BiblioCommonsLibraryCard extends HTMLElement {
           color: var(--bc-muted);
         }
         .empty-title {
-          font-family: var(--bc-serif);
-          font-size: 20px;
+          font-size: 17px;
+          font-weight: 500;
           color: var(--bc-ink);
         }
         .empty-sub { font-size: 13px; margin-top: 6px; }
