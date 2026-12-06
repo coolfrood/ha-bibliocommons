@@ -3,7 +3,7 @@
  * Zero-dependency Shadow DOM Web Component bundled with ha-bibliocommons.
  */
 
-const CARD_VERSION = "0.2.0";
+const CARD_VERSION = "0.2.1";
 
 const COVER_PALETTES = [
   ["#1e3a5f", "#2d5a8c"],
@@ -246,15 +246,17 @@ class BiblioCommonsLibraryCard extends HTMLElement {
   _coverHtml(item, size = "md") {
     const cls = size === "lg" ? "cover cover-lg" : "cover";
     const [c1, c2] = COVER_PALETTES[hashIndex(item.title, COVER_PALETTES.length)];
-    const fallback = `<div class="${cls} cover-fallback" style="background:linear-gradient(145deg, ${c1}, ${c2})">
-      <span class="cover-monogram">${escapeHtml(initialsFromTitle(item.title))}</span>
-      <span class="cover-kind">${escapeHtml((item.format || item.material_type || "Item").slice(0, 12))}</span>
-    </div>`;
-
-    if (!item.cover_url) return fallback;
-    return `<div class="${cls} cover-wrap">
-      <img src="${escapeHtml(item.cover_url)}" alt="${escapeHtml(item.title)}" loading="lazy"
-        onerror="this.parentElement.outerHTML='${fallback.replace(/'/g, "\\'").replace(/\n/g, "")}'" />
+    const monogram = escapeHtml(initialsFromTitle(item.title));
+    const kind = escapeHtml((item.format || item.material_type || "Item").slice(0, 18));
+    const imgTag = item.cover_url
+      ? `<img src="${escapeHtml(item.cover_url)}" alt="${escapeHtml(item.title)}" loading="lazy" onerror="this.remove()" />`
+      : "";
+    return `<div class="${cls} cover-wrap" style="background:linear-gradient(145deg, ${c1}, ${c2})">
+      <div class="cover-fallback">
+        <span class="cover-monogram">${monogram}</span>
+        <span class="cover-kind">${kind}</span>
+      </div>
+      ${imgTag}
     </div>`;
   }
 
@@ -620,6 +622,9 @@ class BiblioCommonsLibraryCard extends HTMLElement {
           .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         }
         .kpi {
+          appearance: none;
+          font-family: inherit;
+          color: var(--primary-text-color);
           background: var(--bc-surface);
           border: 1px solid var(--bc-border);
           border-radius: var(--bc-radius);
@@ -659,6 +664,7 @@ class BiblioCommonsLibraryCard extends HTMLElement {
           font-weight: 700;
           line-height: 1.05;
           letter-spacing: -0.02em;
+          color: var(--primary-text-color);
         }
         .kpi-lbl {
           font-size: 12.5px;
@@ -872,21 +878,25 @@ class BiblioCommonsLibraryCard extends HTMLElement {
 
         .cover-link { display: block; flex-shrink: 0; text-decoration: none; }
         .cover {
+          position: relative;
           width: 58px;
           height: 86px;
           border-radius: 7px;
           overflow: hidden;
           flex-shrink: 0;
           box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
-          background: var(--bc-subtle);
         }
         .cover img {
+          position: absolute;
+          inset: 0;
           width: 100%;
           height: 100%;
           object-fit: cover;
           display: block;
         }
         .cover-fallback {
+          position: absolute;
+          inset: 0;
           display: flex;
           flex-direction: column;
           align-items: center;
