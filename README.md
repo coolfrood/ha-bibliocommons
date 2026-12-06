@@ -56,9 +56,29 @@ Track active loans, overdue items, upcoming due dates, holds, pickup-ready items
 
 > **Security & Privacy:** Never commit your library card number or PIN to Git. Credentials entered in the Home Assistant UI are stored only inside Home Assistant's local `.storage/core.config_entries`.
 
-## Example Lovelace Dashboard
+## Bundled Lovelace Card (`custom:bibliocommons-library-card`)
 
-See [`dashboards/bibliocommons_dashboard.yaml`](dashboards/bibliocommons_dashboard.yaml) for a ready-to-paste dashboard using built-in Home Assistant cards (summary tiles, overdue alerts, loans table, holds list, and one-tap **Renew All Eligible** & **Refresh** buttons).
+Starting in `v0.2.0`, this integration automatically registers a zero-dependency native Web Component card (`custom:bibliocommons-library-card`) with:
+
+- Interactive KPI cards (Checked Out, Overdue, Due Soon, Ready for Pickup)
+- Live search by title or author
+- Due-date grouped book cards **and** a visual Book Cover Wall toggle
+- Real book cover art with stylized typographic fallbacks
+- One-click **Renew** button right on each renewable book, plus **Refresh** and **Renew Due Soon** header actions
+- Full Light & Dark Home Assistant theme support
+
+Add a full-width **Panel** view to any dashboard:
+
+```yaml
+type: custom:bibliocommons-library-card
+title: Library
+subtitle: WCCLS
+show_fines: true       # set false to hide the fines banner
+default_view: grouped  # grouped | shelf
+# entity_prefix: wccls_library  # optional; auto-discovers if omitted
+```
+
+See [`dashboards/bibliocommons_dashboard.yaml`](dashboards/bibliocommons_dashboard.yaml) for a complete view YAML.
 
 ## License
 

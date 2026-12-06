@@ -3,11 +3,14 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 from typing import Any
 
 import aiohttp
 import voluptuous as vol
 
+from homeassistant.components.frontend import add_extra_js_url
+from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -29,6 +32,11 @@ from .const import (
 from .coordinator import BiblioCommonsCoordinator
 
 _LOGGER = logging.getLogger(__name__)
+
+CARD_VERSION = "0.2.0"
+CARD_STATIC_URL = f"/{DOMAIN}/bibliocommons-card.js"
+CARD_RESOURCE_URL = f"{CARD_STATIC_URL}?v={CARD_VERSION}"
+_FRONTEND_REGISTERED_KEY = f"{DOMAIN}_frontend_registered"
 
 PLATFORMS: list[Platform] = [
     Platform.SENSOR,
@@ -137,10 +145,58 @@ def _async_register_services(hass: HomeAssistant) -> None:
     )
 
 
+async def _async_register_frontend(hass: HomeAssistant) -> None:
+    """Serve and auto-register the bundled custom Lovelace card."""
+    if hass.data.get(_FRONTEND_REGISTERED_KEY):
+        return
+    hass.data[_FRONTEND_REGISTERED_KEY] = True
+
+    card_path = Path(__file__).parent / "frontend" / "bibliocommons-card.js"
+    if not card_path.is_file():
+        _LOGGER.warning("Bundled Lovelace card not found at %s", card_path)
+        return
+
+    try:
+        await hass.http.async_register_static_paths(
+            [StaticPathConfig(CARD_STATIC_URL, str(card_path), cache_headers=False)]
+        )
+    except RuntimeError:
+        _LOGGER.debug("Static path %s already registered", CARD_STATIC_URL)
+
+    add_extra_js_url(hass, CARD_RESOURCE_URL)
+
+    # Also register in Lovelace storage resources so cold loads await the module cleanly
+    lovelace = hass.data.get("lovelace")
+    resources = getattr(lovelace, "resources", None) if lovelace else None
+    if resources is not None and getattr(lovelace, "mode", None) == "storage":
+        try:
+            if not resources.loaded:
+                await resources.async_load()
+            existing = None
+            for item in resources.async_items():
+                url = item.get("url", "")
+                if url == CARD_RESOURCE_URL:
+                    return
+                if url.startswith(CARD_STATIC_URL):
+                    existing = item
+            if existing and existing.get("id"):
+                await resources.async_update_item(
+                    existing["id"], {"res_type": "module", "url": CARD_RESOURCE_URL}
+                )
+            else:
+                await resources.async_create_item(
+                    {"res_type": "module", "url": CARD_RESOURCE_URL}
+                )
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Skipping Lovelace storage resource registration: %s", err)
+
+
 async def async_setup_entry(
     hass: HomeAssistant, entry: BiblioCommonsConfigEntry
 ) -> bool:
     """Set up BiblioCommons Library from a config entry."""
+    await _async_register_frontend(hass)
+
     session = aiohttp_client.async_create_clientsession(
         hass, cookie_jar=aiohttp.CookieJar()
     )
