@@ -255,6 +255,15 @@ def _extract_author(brief: dict[str, Any]) -> str | None:
     return None
 
 
+def _format_label(format_code: str | None) -> str | None:
+    """Convert a BiblioCommons format code into a clean human-readable label."""
+    if not format_code:
+        return None
+    if format_code in FORMAT_LABELS:
+        return FORMAT_LABELS[format_code]
+    return format_code.replace("_", " ").title()
+
+
 def _clean_branch_name(branch_obj: Any) -> str | None:
     """Extract a readable branch name or code."""
     if not isinstance(branch_obj, dict):
@@ -307,9 +316,7 @@ def parse_checkouts_payload(
         )
         actions = item.get("actions") or []
         format_code = brief.get("format") or item.get("format")
-        format_label = (
-            FORMAT_LABELS.get(format_code, format_code) if format_code else None
-        )
+        format_label = _format_label(format_code)
 
         loans.append(
             LibraryLoan(
@@ -367,9 +374,7 @@ def parse_holds_payload(
             or "Unknown Title"
         )
         format_code = brief.get("format") or item.get("format")
-        format_label = (
-            FORMAT_LABELS.get(format_code, format_code) if format_code else None
-        )
+        format_label = _format_label(format_code)
         pos_raw = item.get("holdsPosition")
         position = int(pos_raw) if isinstance(pos_raw, int) else None
 
