@@ -1,17 +1,17 @@
 /**
- * BiblioCommons Library Card for Home Assistant (v0.2.0)
- * Zero-dependency Shadow DOM Web Component bundled with ha-bibliocommons.
+ * BiblioCommons Library Card for Home Assistant (v0.2.2)
+ * Editorial, zero-dependency Shadow DOM Web Component bundled with ha-bibliocommons.
  */
 
-const CARD_VERSION = "0.2.1";
+const CARD_VERSION = "0.2.2";
 
 const COVER_PALETTES = [
-  ["#1e3a5f", "#2d5a8c"],
-  ["#3b2c59", "#5c4587"],
-  ["#1f4d43", "#2e7264"],
-  ["#6b2d3c", "#944054"],
-  ["#4a3b2c", "#735c45"],
-  ["#2c4257", "#416382"],
+  ["#2c3539", "#1d2427"],
+  ["#4a3728", "#33251b"],
+  ["#283d3b", "#1b2b29"],
+  ["#4e2a2a", "#361c1c"],
+  ["#2f364a", "#1e2330"],
+  ["#3e3b32", "#292721"],
 ];
 
 function escapeHtml(str) {
@@ -32,13 +32,24 @@ function hashIndex(str, mod) {
   return Math.abs(h) % mod;
 }
 
+function formatLongDate(iso) {
+  if (!iso) return "No due date";
+  const parts = String(iso).slice(0, 10).split("-").map(Number);
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
+  const d = new Date(parts[0], parts[1] - 1, parts[2]);
+  return d.toLocaleDateString(undefined, {
+    weekday: "long",
+    month: "short",
+    day: "numeric",
+  });
+}
+
 function formatShortDate(iso) {
   if (!iso) return "No due date";
   const parts = String(iso).slice(0, 10).split("-").map(Number);
   if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
   const d = new Date(parts[0], parts[1] - 1, parts[2]);
   return d.toLocaleDateString(undefined, {
-    weekday: "short",
     month: "short",
     day: "numeric",
   });
@@ -50,8 +61,8 @@ function formatRelativeDays(days, overdue) {
     const late = Math.abs(days);
     return late === 1 ? "1 day overdue" : `${late} days overdue`;
   }
-  if (days === 0) return "Due today";
-  if (days === 1) return "Due tomorrow";
+  if (days === 0) return "due today";
+  if (days === 1) return "due tomorrow";
   return `in ${days} days`;
 }
 
@@ -60,10 +71,10 @@ function formatRelativeTime(iso) {
   const ts = Date.parse(iso);
   if (Number.isNaN(ts)) return "";
   const mins = Math.max(0, Math.round((Date.now() - ts) / 60000));
-  if (mins < 1) return "Synced just now";
-  if (mins < 60) return `Synced ${mins}m ago`;
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
   const hrs = Math.round(mins / 60);
-  return `Synced ${hrs}h ago`;
+  return `${hrs}h ago`;
 }
 
 function initialsFromTitle(title) {
@@ -148,7 +159,6 @@ class BiblioCommonsLibraryCard extends HTMLElement {
     let prefix = this._config.entity_prefix;
 
     if (!prefix && !this._config.loans_entity) {
-      // Auto-discover first BiblioCommons loans sensor
       for (const [eid, obj] of Object.entries(states)) {
         if (
           eid.startsWith("sensor.") &&
@@ -247,13 +257,14 @@ class BiblioCommonsLibraryCard extends HTMLElement {
     const cls = size === "lg" ? "cover cover-lg" : "cover";
     const [c1, c2] = COVER_PALETTES[hashIndex(item.title, COVER_PALETTES.length)];
     const monogram = escapeHtml(initialsFromTitle(item.title));
-    const kind = escapeHtml((item.format || item.material_type || "Item").slice(0, 18));
+    const kind = escapeHtml((item.format || item.material_type || "Book").slice(0, 18));
     const imgTag = item.cover_url
       ? `<img src="${escapeHtml(item.cover_url)}" alt="${escapeHtml(item.title)}" loading="lazy" onerror="this.remove()" />`
       : "";
-    return `<div class="${cls} cover-wrap" style="background:linear-gradient(145deg, ${c1}, ${c2})">
+    return `<div class="${cls}" style="background:linear-gradient(160deg, ${c1}, ${c2})">
       <div class="cover-fallback">
         <span class="cover-monogram">${monogram}</span>
+        <span class="cover-rule"></span>
         <span class="cover-kind">${kind}</span>
       </div>
       ${imgTag}
@@ -263,90 +274,77 @@ class BiblioCommonsLibraryCard extends HTMLElement {
   _renderLoanCard(item) {
     const dueLabel = formatShortDate(item.due_date);
     const rel = formatRelativeDays(item.days_until_due, item.overdue);
-    const badgeClass = item.overdue
-      ? "badge badge-danger"
+    const statusCls = item.overdue
+      ? "txt-danger"
       : item.due_soon
-      ? "badge badge-warn"
-      : "badge badge-neutral";
+      ? "txt-warn"
+      : "txt-muted";
 
     const busy = this._busyIds.has(item.checkout_id);
-    const renewControl = item.renewable
-      ? `<button class="renew-btn" data-action="renew-one" data-checkout-id="${escapeHtml(item.checkout_id)}" ${busy ? "disabled" : ""}>
-           <ha-icon icon="mdi:autorenew" class="${busy ? "spin" : ""}"></ha-icon>
-           <span>${busy ? "Renewing..." : `Renew (${item.times_renewed || 0}x)`}</span>
+    const metaParts = [];
+    if (item.format) metaParts.push(escapeHtml(item.format));
+    if (rel) metaParts.push(`<span class="${statusCls}">${escapeHtml(rel)}</span>`);
+
+    const footerAction = item.renewable
+      ? `<button class="text-action" data-action="renew-one" data-checkout-id="${escapeHtml(item.checkout_id)}" ${busy ? "disabled" : ""}>
+           ${busy ? "Renewing..." : `Renew · ${item.times_renewed || 0}×`}
          </button>`
-      : `<span class="meta-pill">
-           <ha-icon icon="${item.material_type === "DIGITAL" ? "mdi:tablet" : "mdi:lock-outline"}"></ha-icon>
-           <span>${item.material_type === "DIGITAL" ? "Digital" : `${item.times_renewed || 0}x`}</span>
-         </span>`;
+      : `<span class="txt-quiet">${item.material_type === "DIGITAL" ? "Digital" : `Renewed ${item.times_renewed || 0}×`}</span>`;
 
     const titleEl = item.url
       ? `<a class="book-title" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a>`
       : `<div class="book-title">${escapeHtml(item.title)}</div>`;
 
-    return `<article class="book-card ${item.overdue ? "is-overdue" : item.due_soon ? "is-soon" : ""}">
+    return `<article class="book-item ${item.overdue ? "is-overdue" : ""}">
       ${item.url ? `<a href="${escapeHtml(item.url)}" target="_blank" rel="noopener" class="cover-link">${this._coverHtml(item)}</a>` : this._coverHtml(item)}
       <div class="book-body">
-        <div class="book-top">
+        <div>
           ${titleEl}
           ${item.author ? `<div class="book-author">${escapeHtml(item.author)}</div>` : ""}
-        </div>
-        <div class="book-meta">
-          ${item.format ? `<span class="format-tag">${escapeHtml(item.format)}</span>` : ""}
-          <span class="${badgeClass}">${escapeHtml(rel || dueLabel)}</span>
+          <div class="book-meta">${metaParts.join(' <span class="dot">·</span> ')}</div>
         </div>
         <div class="book-footer">
-          <span class="due-caption">${escapeHtml(dueLabel)}</span>
-          ${renewControl}
+          <span class="due-date">${escapeHtml(dueLabel)}</span>
+          ${footerAction}
         </div>
       </div>
     </article>`;
   }
 
   _renderShelfItem(item) {
-    const badgeClass = item.overdue
-      ? "shelf-badge badge-danger"
-      : item.due_soon
-      ? "shelf-badge badge-warn"
-      : "shelf-badge badge-neutral";
-    const shortDue = item.overdue
-      ? `${Math.abs(item.days_until_due || 0)}d late`
+    const rel = item.overdue
+      ? `${Math.abs(item.days_until_due || 0)}d overdue`
       : item.days_until_due === 0
-      ? "Today"
+      ? "Due today"
       : item.days_until_due === 1
-      ? "Tmrw"
-      : formatShortDate(item.due_date).replace(/^[A-Za-z]+,\s*/, "");
+      ? "Due tomorrow"
+      : `Due ${formatShortDate(item.due_date)}`;
+    const relCls = item.overdue ? "txt-danger" : item.due_soon ? "txt-warn" : "txt-quiet";
 
     const content = `
       <div class="shelf-cover-box">
         ${this._coverHtml(item, "lg")}
-        <span class="${badgeClass}">${escapeHtml(shortDue)}</span>
       </div>
       <div class="shelf-title">${escapeHtml(item.title)}</div>
       ${item.author ? `<div class="shelf-author">${escapeHtml(item.author)}</div>` : ""}
+      <div class="shelf-due ${relCls}">${escapeHtml(rel)}</div>
     `;
     return item.url
-      ? `<a class="shelf-card" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${content}</a>`
-      : `<div class="shelf-card">${content}</div>`;
+      ? `<a class="shelf-item" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${content}</a>`
+      : `<div class="shelf-item">${content}</div>`;
   }
 
   _renderHoldCard(item) {
-    let statusClass = "badge badge-neutral";
-    let statusIcon = "mdi:clock-outline";
-    let statusText = item.position ? `#${item.position} in queue` : "Waiting";
-
+    let statusCls = "txt-muted";
+    let statusText = item.position ? `Queue #${item.position}` : "Waiting";
     if (item.status === "READY_FOR_PICKUP") {
-      statusClass = "badge badge-success";
-      statusIcon = "mdi:check-circle-outline";
+      statusCls = "txt-ready";
       statusText = item.expiry_date
-        ? `Ready · pick up by ${formatShortDate(item.expiry_date)}`
+        ? `Ready for pickup · by ${formatShortDate(item.expiry_date)}`
         : "Ready for pickup";
     } else if (item.status === "IN_TRANSIT") {
-      statusClass = "badge badge-info";
-      statusIcon = "mdi:truck-delivery-outline";
       statusText = "In transit";
     } else if (item.status === "SUSPENDED") {
-      statusIcon = "mdi:pause-circle-outline";
       statusText = "Paused";
     }
 
@@ -354,17 +352,15 @@ class BiblioCommonsLibraryCard extends HTMLElement {
       ? `<a class="book-title" href="${escapeHtml(item.url)}" target="_blank" rel="noopener">${escapeHtml(item.title)}</a>`
       : `<div class="book-title">${escapeHtml(item.title)}</div>`;
 
-    return `<article class="book-card ${item.status === "READY_FOR_PICKUP" ? "is-ready" : ""}">
+    return `<article class="book-item">
       ${this._coverHtml(item)}
       <div class="book-body">
-        <div class="book-top">
+        <div>
           ${titleEl}
           ${item.author ? `<div class="book-author">${escapeHtml(item.author)}</div>` : ""}
+          <div class="book-meta"><span class="${statusCls}">${escapeHtml(statusText)}</span></div>
         </div>
-        <div class="book-meta">
-          <span class="${statusClass}"><ha-icon icon="${statusIcon}"></ha-icon> ${escapeHtml(statusText)}</span>
-        </div>
-        ${item.pickup_branch ? `<div class="book-footer"><span class="due-caption"><ha-icon icon="mdi:map-marker-outline"></ha-icon> ${escapeHtml(item.pickup_branch)}</span></div>` : ""}
+        ${item.pickup_branch ? `<div class="book-footer"><span class="txt-quiet">${escapeHtml(item.pickup_branch)}</span></div>` : ""}
       </div>
     </article>`;
   }
@@ -381,9 +377,8 @@ class BiblioCommonsLibraryCard extends HTMLElement {
       const holds = (snap.holds?.attributes?.items || []).filter(match);
       if (holds.length === 0) {
         return `<div class="empty-state">
-          <ha-icon icon="mdi:bookmark-check-outline"></ha-icon>
           <div class="empty-title">${q ? "No matching holds" : "No active holds"}</div>
-          <div class="empty-sub">${q ? "Try clearing your search filter." : "Items you reserve at WCCLS will appear here with queue position and pickup alerts."}</div>
+          <div class="empty-sub">${q ? "Try clearing your search filter." : "Reserved items will appear here with queue position and pickup dates."}</div>
         </div>`;
       }
       return `<div class="book-grid">${holds.map((h) => this._renderHoldCard(h)).join("")}</div>`;
@@ -396,13 +391,12 @@ class BiblioCommonsLibraryCard extends HTMLElement {
     const items = source.filter(match);
     if (items.length === 0) {
       const labelMap = {
-        loans: ["No checked-out items", "Your current library checkouts will show up here."],
-        overdue: ["All caught up", "No overdue items on your account."],
-        due_soon: ["Nothing due soon", "No items due within the next 3 days."],
+        loans: ["No checked-out items", "Your current library checkouts will appear here."],
+        overdue: ["Nothing overdue", "All checked-out items are on time."],
+        due_soon: ["Nothing due in the next 3 days", "Enjoy your reading."],
       };
-      const [et, es] = q ? ["No matching books", "Try a different title or author."] : labelMap[this._tab];
+      const [et, es] = q ? ["No matching titles", "Try a different title or author."] : labelMap[this._tab];
       return `<div class="empty-state">
-        <ha-icon icon="mdi:book-check-outline"></ha-icon>
         <div class="empty-title">${escapeHtml(et)}</div>
         <div class="empty-sub">${escapeHtml(es)}</div>
       </div>`;
@@ -412,7 +406,6 @@ class BiblioCommonsLibraryCard extends HTMLElement {
       return `<div class="shelf-grid">${items.map((it) => this._renderShelfItem(it)).join("")}</div>`;
     }
 
-    // Group by due_date
     const groups = new Map();
     for (const item of items) {
       const key = item.due_date || "none";
@@ -423,22 +416,21 @@ class BiblioCommonsLibraryCard extends HTMLElement {
     let html = "";
     for (const [dueKey, groupItems] of groups.entries()) {
       const first = groupItems[0];
-      const dateStr = dueKey === "none" ? "No Due Date" : formatShortDate(dueKey);
+      const dateStr = dueKey === "none" ? "No Due Date" : formatLongDate(dueKey);
       const rel = formatRelativeDays(first.days_until_due, first.overdue);
-      const grpCls = first.overdue
-        ? "group-hdr group-danger"
+      const dateCls = first.overdue
+        ? "group-date txt-danger"
         : first.due_soon
-        ? "group-hdr group-warn"
-        : "group-hdr";
+        ? "group-date txt-warn"
+        : "group-date";
 
       html += `<section class="due-group">
-        <div class="${grpCls}">
+        <div class="group-hdr">
           <div class="group-left">
-            <span class="group-dot"></span>
-            <span class="group-date">${escapeHtml(dateStr)}</span>
+            <h2 class="${dateCls}">${escapeHtml(dateStr)}</h2>
             ${rel ? `<span class="group-rel">${escapeHtml(rel)}</span>` : ""}
           </div>
-          <span class="group-count">${groupItems.length} ${groupItems.length === 1 ? "item" : "items"}</span>
+          <span class="group-count">${groupItems.length} ${groupItems.length === 1 ? "book" : "books"}</span>
         </div>
         <div class="book-grid">
           ${groupItems.map((it) => this._renderLoanCard(it)).join("")}
@@ -461,10 +453,10 @@ class BiblioCommonsLibraryCard extends HTMLElement {
     const snap = this._resolveEntities();
 
     if (!snap.loans) {
-      this.shadowRoot.innerHTML = `<ha-card style="padding:24px">
-        <div style="font-weight:600;margin-bottom:6px">BiblioCommons Library Card</div>
-        <div style="color:var(--secondary-text-color)">Could not find a BiblioCommons loans sensor. Configure <code>entity_prefix</code> in card YAML.</div>
-      </ha-card>`;
+      this.shadowRoot.innerHTML = `<div style="padding:28px;color:var(--primary-text-color)">
+        <strong>BiblioCommons Library</strong><br>
+        <span style="color:var(--secondary-text-color)">Configure <code>entity_prefix</code> in the card YAML.</span>
+      </div>`;
       return;
     }
 
@@ -476,9 +468,10 @@ class BiblioCommonsLibraryCard extends HTMLElement {
     const finesVal = Number(snap.fines?.state || 0);
     const fineItems = snap.fines?.attributes?.items || [];
     const syncedText = formatRelativeTime(snap.loans?.attributes?.last_synced);
-    const nextDueStr = snap.nextDue?.state && snap.nextDue.state !== "unknown"
-      ? formatShortDate(snap.nextDue.state)
-      : "";
+    const nextDueStr =
+      snap.nextDue?.state && snap.nextDue.state !== "unknown"
+        ? formatShortDate(snap.nextDue.state)
+        : "";
     const libUrl = snap.loans?.attributes?.library_url || "";
 
     const showFines = this._config.show_fines !== false && finesVal > 0;
@@ -486,7 +479,7 @@ class BiblioCommonsLibraryCard extends HTMLElement {
       ? fineItems
           .map((f) => `${f.title || "Library Fee"} ($${Number(f.amount || 0).toFixed(2)})`)
           .join(" · ")
-      : "Balance due on your account";
+      : "Balance due on account";
 
     const dueSoonRenewable = (snap.loans?.attributes?.items || []).filter(
       (i) => i.renewable && (i.due_soon || i.overdue)
@@ -495,396 +488,340 @@ class BiblioCommonsLibraryCard extends HTMLElement {
     const searchFocused =
       this.shadowRoot.activeElement && this.shadowRoot.activeElement.id === "bc-search";
 
+    const kickerParts = [];
+    if (this._config.subtitle) kickerParts.push(this._config.subtitle);
+    if (syncedText) kickerParts.push(`Synced ${syncedText}`);
+    if (nextDueStr) kickerParts.push(`Next return ${nextDueStr}`);
+
     this.shadowRoot.innerHTML = `
       <style>
         :host {
           display: block;
-          font-family: var(--paper-font-body1_-_font-family, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+          font-family: var(--paper-font-body1_-_font-family, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
           color: var(--primary-text-color);
-          --bc-radius: 16px;
+          --bc-serif: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", serif;
+          --bc-ink: var(--primary-text-color, #18181b);
+          --bc-muted: var(--secondary-text-color, #6b7280);
           --bc-surface: var(--card-background-color, #ffffff);
-          --bc-subtle: rgba(127, 127, 127, 0.08);
-          --bc-border: var(--divider-color, rgba(127, 127, 127, 0.16));
-          --bc-blue: #2563eb;
-          --bc-red: #dc2626;
-          --bc-amber: #d97706;
-          --bc-green: #059669;
+          --bc-rule: var(--divider-color, rgba(127, 127, 127, 0.22));
+          --bc-danger: #b91c1c;
+          --bc-warn: #b45309;
+          --bc-ready: #15803d;
         }
         * { box-sizing: border-box; }
-        .shell {
-          max-width: 1320px;
+        .page {
+          max-width: 1240px;
           margin: 0 auto;
-          padding: 12px 16px 28px;
-          display: flex;
-          flex-direction: column;
-          gap: 16px;
+          padding: 20px 24px 44px;
         }
-        /* Header */
-        .hero {
+
+        /* Editorial Masthead */
+        .masthead {
           display: flex;
           flex-wrap: wrap;
-          align-items: center;
+          align-items: flex-end;
           justify-content: space-between;
-          gap: 12px;
+          gap: 16px;
+          padding-bottom: 16px;
         }
-        .hero-left {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-        }
-        .brand-mark {
-          width: 42px;
-          height: 42px;
-          border-radius: 12px;
-          background: linear-gradient(135deg, #2563eb, #4f46e5);
-          color: #fff;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          box-shadow: 0 4px 14px rgba(37, 99, 235, 0.28);
-        }
-        .hero-title-row {
-          display: flex;
-          align-items: baseline;
-          gap: 8px;
-        }
-        .hero-title {
-          font-size: 22px;
-          font-weight: 700;
-          letter-spacing: -0.02em;
-          line-height: 1.15;
-        }
-        .hero-sub {
-          font-size: 12px;
+        .kicker {
+          font-size: 11px;
           font-weight: 600;
           text-transform: uppercase;
-          letter-spacing: 0.06em;
-          color: var(--bc-blue);
-          background: rgba(37, 99, 235, 0.11);
-          padding: 2px 8px;
-          border-radius: 999px;
+          letter-spacing: 0.11em;
+          color: var(--bc-muted);
+          margin-bottom: 4px;
         }
-        .hero-meta {
-          font-size: 12.5px;
-          color: var(--secondary-text-color);
-          margin-top: 2px;
-          display: flex;
-          align-items: center;
-          gap: 10px;
-        }
-        .hero-meta a {
-          color: var(--secondary-text-color);
-          text-decoration: none;
-        }
-        .hero-meta a:hover { color: var(--bc-blue); text-decoration: underline; }
-        .hero-actions {
-          display: flex;
-          align-items: center;
-          gap: 8px;
-          flex-wrap: wrap;
-        }
-        .pill-btn {
-          appearance: none;
-          border: 1px solid var(--bc-border);
-          background: var(--bc-surface);
-          color: var(--primary-text-color);
-          border-radius: 999px;
-          padding: 7px 14px;
-          font-size: 13px;
-          font-weight: 500;
-          display: inline-flex;
-          align-items: center;
-          gap: 6px;
-          cursor: pointer;
-          transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
-        }
-        .pill-btn:hover {
-          border-color: var(--bc-blue);
-          background: rgba(37, 99, 235, 0.06);
-        }
-        .pill-btn:active { transform: scale(0.98); }
-        .pill-btn ha-icon { --mdc-icon-size: 16px; }
-        .pill-btn.primary {
-          background: var(--bc-blue);
-          border-color: var(--bc-blue);
-          color: #fff;
-        }
-        .pill-btn.primary:hover { background: #1d4ed8; }
-        .pill-btn:disabled { opacity: 0.55; cursor: default; }
-
-        /* KPI Row */
-        .kpi-grid {
-          display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
-          gap: 12px;
-        }
-        @media (max-width: 720px) {
-          .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-        }
-        .kpi {
-          appearance: none;
-          font-family: inherit;
-          color: var(--primary-text-color);
-          background: var(--bc-surface);
-          border: 1px solid var(--bc-border);
-          border-radius: var(--bc-radius);
-          padding: 14px 16px;
-          display: flex;
-          align-items: center;
-          gap: 13px;
-          cursor: pointer;
-          text-align: left;
-          transition: transform 0.14s ease, border-color 0.15s ease, box-shadow 0.15s ease;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-        }
-        .kpi:hover {
-          transform: translateY(-1px);
-          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.07);
-        }
-        .kpi.active { border-color: var(--bc-blue); box-shadow: 0 0 0 1px var(--bc-blue); }
-        .kpi.alert-red { border-color: rgba(220, 38, 38, 0.45); background: rgba(220, 38, 38, 0.05); }
-        .kpi.alert-amber { border-color: rgba(217, 119, 6, 0.45); background: rgba(217, 119, 6, 0.05); }
-        .kpi.alert-green { border-color: rgba(5, 150, 105, 0.45); background: rgba(5, 150, 105, 0.06); }
-        .kpi-icon {
-          width: 40px;
-          height: 40px;
-          border-radius: 12px;
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          flex-shrink: 0;
-        }
-        .kpi-icon ha-icon { --mdc-icon-size: 20px; }
-        .ic-blue { background: rgba(37, 99, 235, 0.12); color: var(--bc-blue); }
-        .ic-red { background: rgba(220, 38, 38, 0.12); color: var(--bc-red); }
-        .ic-amber { background: rgba(217, 119, 6, 0.14); color: var(--bc-amber); }
-        .ic-green { background: rgba(5, 150, 105, 0.14); color: var(--bc-green); }
-        .kpi-val {
-          font-size: 24px;
-          font-weight: 700;
-          line-height: 1.05;
+        .masthead-title {
+          font-family: var(--bc-serif);
+          font-size: 34px;
+          font-weight: 400;
           letter-spacing: -0.02em;
-          color: var(--primary-text-color);
+          line-height: 1.08;
+          margin: 0;
+          color: var(--bc-ink);
         }
-        .kpi-lbl {
-          font-size: 12.5px;
-          font-weight: 500;
-          color: var(--secondary-text-color);
-          margin-top: 2px;
-        }
-        .kpi-sub {
-          font-size: 11px;
-          color: var(--secondary-text-color);
-          opacity: 0.85;
-          margin-top: 1px;
-        }
-
-        /* Fines banner */
-        .fines-bar {
+        .masthead-actions {
           display: flex;
           align-items: center;
-          justify-content: space-between;
-          gap: 12px;
-          padding: 11px 16px;
-          border-radius: 12px;
-          background: rgba(217, 119, 6, 0.10);
-          border: 1px solid rgba(217, 119, 6, 0.30);
-          font-size: 13px;
-        }
-        .fines-left {
-          display: flex;
-          align-items: center;
-          gap: 10px;
-          min-width: 0;
-        }
-        .fines-left ha-icon { color: var(--bc-amber); --mdc-icon-size: 19px; flex-shrink: 0; }
-        .fines-title { font-weight: 600; }
-        .fines-detail { color: var(--secondary-text-color); margin-left: 6px; }
-
-        /* Toolbar */
-        .toolbar {
-          display: flex;
-          flex-wrap: wrap;
-          align-items: center;
-          justify-content: space-between;
-          gap: 10px;
-        }
-        .tabs {
-          display: inline-flex;
-          background: var(--bc-subtle);
-          padding: 4px;
-          border-radius: 12px;
-          gap: 2px;
+          gap: 18px;
           flex-wrap: wrap;
         }
-        .tab-btn {
+        .link-btn {
           appearance: none;
           border: none;
           background: transparent;
-          color: var(--secondary-text-color);
+          color: var(--bc-ink);
+          font-family: inherit;
           font-size: 13px;
-          font-weight: 600;
-          padding: 6px 12px;
-          border-radius: 9px;
+          font-weight: 500;
+          padding: 4px 0;
           cursor: pointer;
-          transition: background 0.15s ease, color 0.15s ease;
+          display: inline-flex;
+          align-items: center;
+          gap: 5px;
+          text-decoration: none;
+          border-bottom: 1px solid transparent;
+          transition: border-color 0.15s ease, opacity 0.15s ease;
         }
-        .tab-btn:hover { color: var(--primary-text-color); }
-        .tab-btn.active {
-          background: var(--bc-surface);
-          color: var(--primary-text-color);
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.10);
+        .link-btn:hover { border-bottom-color: var(--bc-ink); }
+        .link-btn:disabled { opacity: 0.45; cursor: default; }
+        .link-btn ha-icon { --mdc-icon-size: 15px; opacity: 0.72; }
+        .link-btn.solid {
+          background: var(--bc-ink);
+          color: var(--bc-surface);
+          padding: 6px 13px;
+          border-radius: 4px;
+          border-bottom: none;
         }
-        .toolbar-right {
+        .link-btn.solid:hover { opacity: 0.86; }
+        .link-btn.solid ha-icon { opacity: 1; }
+
+        /* Editorial Ledger Strip (replaces 4 SaaS KPI boxes) */
+        .ledger {
+          display: grid;
+          grid-template-columns: repeat(4, minmax(0, 1fr));
+          border-top: 1.5px solid var(--bc-ink);
+          border-bottom: 1px solid var(--bc-rule);
+          margin-bottom: 18px;
+        }
+        @media (max-width: 680px) {
+          .ledger { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        }
+        .ledger-cell {
+          appearance: none;
+          border: none;
+          background: transparent;
+          color: var(--bc-ink);
+          font-family: inherit;
+          text-align: left;
+          padding: 14px 16px 13px;
+          cursor: pointer;
+          position: relative;
+          border-right: 1px solid var(--bc-rule);
+          transition: background 0.12s ease;
+        }
+        .ledger-cell:last-child { border-right: none; }
+        .ledger-cell:hover { background: rgba(127, 127, 127, 0.05); }
+        .ledger-cell.active::after {
+          content: "";
+          position: absolute;
+          left: 0;
+          right: 0;
+          bottom: -1px;
+          height: 2.5px;
+          background: var(--bc-ink);
+        }
+        .ledger-num {
+          font-family: var(--bc-serif);
+          font-size: 30px;
+          font-weight: 400;
+          line-height: 1.05;
+          font-variant-numeric: tabular-nums;
+          color: var(--bc-ink);
+        }
+        .ledger-num.is-danger { color: var(--bc-danger); }
+        .ledger-num.is-warn { color: var(--bc-warn); }
+        .ledger-num.is-ready { color: var(--bc-ready); }
+        .ledger-label {
+          font-size: 12px;
+          font-weight: 500;
+          color: var(--bc-muted);
+          margin-top: 4px;
+          letter-spacing: 0.01em;
+        }
+
+        /* Quiet Fine Notice */
+        .fine-note {
+          display: flex;
+          align-items: baseline;
+          gap: 10px;
+          flex-wrap: wrap;
+          padding: 10px 14px;
+          margin-bottom: 18px;
+          border-left: 3px solid var(--bc-warn);
+          background: rgba(180, 83, 9, 0.06);
+          font-size: 13px;
+        }
+        .fine-note strong {
+          font-weight: 600;
+          color: var(--bc-ink);
+        }
+        .fine-note span { color: var(--bc-muted); }
+
+        /* Controls Bar (underlined tabs + flat search) */
+        .controls {
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+          margin-bottom: 24px;
+          border-bottom: 1px solid var(--bc-rule);
+          padding-bottom: 8px;
+        }
+        .tabs {
           display: flex;
           align-items: center;
-          gap: 8px;
-          flex: 1;
-          justify-content: flex-end;
-          min-width: 220px;
+          gap: 20px;
+          flex-wrap: wrap;
         }
-        .search-wrap {
+        .tab-link {
+          appearance: none;
+          border: none;
+          background: transparent;
+          color: var(--bc-muted);
+          font-family: inherit;
+          font-size: 13.5px;
+          font-weight: 500;
+          padding: 4px 0 10px;
+          margin-bottom: -9px;
+          cursor: pointer;
+          border-bottom: 2px solid transparent;
+          transition: color 0.14s ease, border-color 0.14s ease;
+        }
+        .tab-link:hover { color: var(--bc-ink); }
+        .tab-link.active {
+          color: var(--bc-ink);
+          font-weight: 600;
+          border-bottom-color: var(--bc-ink);
+        }
+        .tab-num {
+          font-size: 12px;
+          opacity: 0.65;
+          margin-left: 4px;
+          font-variant-numeric: tabular-nums;
+        }
+
+        .controls-right {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+        }
+        .search-box {
           position: relative;
           display: flex;
           align-items: center;
-          flex: 1;
-          max-width: 300px;
         }
-        .search-wrap ha-icon.search-ic {
+        .search-box ha-icon.search-ic {
           position: absolute;
-          left: 11px;
+          left: 0;
           --mdc-icon-size: 16px;
-          color: var(--secondary-text-color);
+          color: var(--bc-muted);
           pointer-events: none;
         }
-        .search-wrap input {
-          width: 100%;
-          padding: 7px 30px 7px 34px;
-          border-radius: 10px;
-          border: 1px solid var(--bc-border);
-          background: var(--bc-surface);
-          color: var(--primary-text-color);
-          font-size: 13px;
-          outline: none;
-          transition: border-color 0.15s ease;
-        }
-        .search-wrap input:focus { border-color: var(--bc-blue); }
-        .clear-btn {
-          position: absolute;
-          right: 6px;
+        .search-box input {
+          width: 220px;
+          padding: 4px 22px 4px 24px;
           border: none;
           background: transparent;
-          color: var(--secondary-text-color);
+          color: var(--bc-ink);
+          font-family: inherit;
+          font-size: 13px;
+          outline: none;
+        }
+        .search-box input::placeholder { color: var(--bc-muted); opacity: 0.8; }
+        .clear-btn {
+          position: absolute;
+          right: 0;
+          border: none;
+          background: transparent;
+          color: var(--bc-muted);
           cursor: pointer;
           padding: 2px;
           display: inline-flex;
-          align-items: center;
         }
-        .clear-btn ha-icon { --mdc-icon-size: 15px; }
+        .clear-btn ha-icon { --mdc-icon-size: 14px; }
 
-        .view-toggle {
+        .view-switch {
           display: inline-flex;
-          background: var(--bc-subtle);
-          padding: 3px;
-          border-radius: 10px;
-          gap: 2px;
+          align-items: center;
+          gap: 4px;
+          border-left: 1px solid var(--bc-rule);
+          padding-left: 12px;
         }
         .view-btn {
           appearance: none;
           border: none;
           background: transparent;
-          color: var(--secondary-text-color);
-          padding: 5px 9px;
-          border-radius: 7px;
+          color: var(--bc-muted);
+          opacity: 0.55;
           cursor: pointer;
+          padding: 4px 5px;
           display: inline-flex;
-          align-items: center;
+          transition: opacity 0.14s ease, color 0.14s ease;
         }
-        .view-btn ha-icon { --mdc-icon-size: 17px; }
-        .view-btn.active {
-          background: var(--bc-surface);
-          color: var(--primary-text-color);
-          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.10);
-        }
+        .view-btn ha-icon { --mdc-icon-size: 18px; }
+        .view-btn:hover { opacity: 0.85; color: var(--bc-ink); }
+        .view-btn.active { opacity: 1; color: var(--bc-ink); }
 
-        /* Due-Date Groups */
-        .due-group {
-          margin-bottom: 18px;
-        }
+        /* Due-Date Sections */
+        .due-group { margin-bottom: 30px; }
         .group-hdr {
           display: flex;
-          align-items: center;
+          align-items: baseline;
           justify-content: space-between;
-          margin-bottom: 10px;
-          padding: 0 2px;
+          gap: 12px;
+          padding-bottom: 8px;
+          margin-bottom: 16px;
+          border-bottom: 1px solid var(--bc-rule);
         }
         .group-left {
           display: flex;
-          align-items: center;
-          gap: 8px;
+          align-items: baseline;
+          gap: 10px;
+          flex-wrap: wrap;
         }
-        .group-dot {
-          width: 8px;
-          height: 8px;
-          border-radius: 50%;
-          background: var(--bc-blue);
-        }
-        .group-danger .group-dot { background: var(--bc-red); }
-        .group-warn .group-dot { background: var(--bc-amber); }
         .group-date {
-          font-size: 15px;
-          font-weight: 700;
-          letter-spacing: -0.01em;
+          font-family: var(--bc-serif);
+          font-size: 19px;
+          font-weight: 400;
+          margin: 0;
+          color: var(--bc-ink);
         }
-        .group-danger .group-date { color: var(--bc-red); }
-        .group-warn .group-date { color: var(--bc-amber); }
         .group-rel {
-          font-size: 12.5px;
-          color: var(--secondary-text-color);
+          font-size: 13px;
+          color: var(--bc-muted);
         }
         .group-count {
           font-size: 12px;
-          font-weight: 600;
-          color: var(--secondary-text-color);
-          background: var(--bc-subtle);
-          padding: 2px 9px;
-          border-radius: 999px;
+          color: var(--bc-muted);
+          font-variant-numeric: tabular-nums;
         }
 
-        /* Book Card Grid */
+        /* Book Grid */
         .book-grid {
           display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(305px, 1fr));
-          gap: 12px;
+          grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+          gap: 18px 24px;
         }
-        .book-card {
-          background: var(--bc-surface);
-          border: 1px solid var(--bc-border);
-          border-radius: 14px;
-          padding: 12px;
+        .book-item {
           display: flex;
-          gap: 13px;
-          transition: transform 0.14s ease, box-shadow 0.16s ease, border-color 0.15s ease;
-          box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+          gap: 15px;
+          padding: 12px 14px;
+          background: var(--bc-surface);
+          border-radius: 6px;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+          transition: box-shadow 0.16s ease, transform 0.14s ease;
         }
-        .book-card:hover {
-          transform: translateY(-2px);
-          box-shadow: 0 8px 22px rgba(0, 0, 0, 0.08);
-          border-color: rgba(37, 99, 235, 0.35);
+        .book-item:hover {
+          transform: translateY(-1px);
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.08);
         }
-        .book-card.is-overdue { border-left: 3px solid var(--bc-red); }
-        .book-card.is-soon { border-left: 3px solid var(--bc-amber); }
-        .book-card.is-ready { border-left: 3px solid var(--bc-green); }
+        .book-item.is-overdue {
+          border-left: 3px solid var(--bc-danger);
+        }
 
+        /* Physical-feeling Book Covers */
         .cover-link { display: block; flex-shrink: 0; text-decoration: none; }
         .cover {
           position: relative;
-          width: 58px;
-          height: 86px;
-          border-radius: 7px;
+          width: 64px;
+          height: 96px;
+          border-radius: 3px;
           overflow: hidden;
           flex-shrink: 0;
-          box-shadow: 0 3px 10px rgba(0, 0, 0, 0.16);
+          box-shadow: 0 4px 12px rgba(0, 0, 0, 0.18), 0 1px 2px rgba(0, 0, 0, 0.12);
         }
         .cover img {
           position: absolute;
@@ -901,12 +838,28 @@ class BiblioCommonsLibraryCard extends HTMLElement {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          color: #fff;
-          padding: 6px;
+          color: rgba(255, 255, 255, 0.92);
+          padding: 8px 6px;
           text-align: center;
         }
-        .cover-monogram { font-size: 18px; font-weight: 700; letter-spacing: 0.04em; }
-        .cover-kind { font-size: 9px; opacity: 0.85; margin-top: 4px; text-transform: uppercase; letter-spacing: 0.04em; }
+        .cover-monogram {
+          font-family: var(--bc-serif);
+          font-size: 20px;
+          letter-spacing: 0.04em;
+        }
+        .cover-rule {
+          width: 18px;
+          height: 1px;
+          background: rgba(255, 255, 255, 0.35);
+          margin: 5px 0;
+        }
+        .cover-kind {
+          font-size: 8.5px;
+          line-height: 1.2;
+          opacity: 0.78;
+          text-transform: uppercase;
+          letter-spacing: 0.06em;
+        }
 
         .book-body {
           flex: 1;
@@ -914,271 +867,207 @@ class BiblioCommonsLibraryCard extends HTMLElement {
           display: flex;
           flex-direction: column;
           justify-content: space-between;
-          gap: 6px;
+          gap: 8px;
         }
         .book-title {
-          font-size: 14px;
-          font-weight: 650;
-          line-height: 1.28;
-          color: var(--primary-text-color);
+          font-size: 14.5px;
+          font-weight: 600;
+          line-height: 1.3;
+          color: var(--bc-ink);
           text-decoration: none;
           display: -webkit-box;
           -webkit-line-clamp: 2;
           -webkit-box-orient: vertical;
           overflow: hidden;
         }
-        a.book-title:hover { color: var(--bc-blue); }
+        a.book-title:hover { text-decoration: underline; text-underline-offset: 2px; }
         .book-author {
-          font-size: 12px;
-          color: var(--secondary-text-color);
+          font-size: 12.5px;
+          color: var(--bc-muted);
           margin-top: 2px;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
         }
         .book-meta {
-          display: flex;
-          align-items: center;
-          gap: 6px;
-          flex-wrap: wrap;
+          font-size: 12px;
+          color: var(--bc-muted);
+          margin-top: 5px;
         }
-        .format-tag {
-          font-size: 11px;
-          font-weight: 500;
-          color: var(--secondary-text-color);
-          background: var(--bc-subtle);
-          padding: 2px 7px;
-          border-radius: 6px;
-        }
-        .badge {
-          font-size: 11px;
-          font-weight: 600;
-          padding: 2px 8px;
-          border-radius: 6px;
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-        }
-        .badge ha-icon { --mdc-icon-size: 13px; }
-        .badge-neutral { background: rgba(37, 99, 235, 0.10); color: var(--bc-blue); }
-        .badge-warn { background: rgba(217, 119, 6, 0.14); color: var(--bc-amber); }
-        .badge-danger { background: rgba(220, 38, 38, 0.13); color: var(--bc-red); }
-        .badge-success { background: rgba(5, 150, 105, 0.14); color: var(--bc-green); }
-        .badge-info { background: rgba(37, 99, 235, 0.12); color: var(--bc-blue); }
+        .dot { opacity: 0.5; margin: 0 3px; }
 
         .book-footer {
           display: flex;
           align-items: center;
           justify-content: space-between;
-          gap: 8px;
-          margin-top: 2px;
+          gap: 10px;
+          padding-top: 6px;
+          border-top: 1px solid var(--bc-rule);
+          font-size: 12px;
         }
-        .due-caption {
-          font-size: 11.5px;
-          color: var(--secondary-text-color);
-          display: inline-flex;
-          align-items: center;
-          gap: 3px;
+        .due-date {
+          color: var(--bc-muted);
+          font-variant-numeric: tabular-nums;
         }
-        .due-caption ha-icon { --mdc-icon-size: 13px; }
-        .renew-btn {
+        .text-action {
           appearance: none;
-          border: 1px solid rgba(5, 150, 105, 0.32);
-          background: rgba(5, 150, 105, 0.08);
-          color: var(--bc-green);
-          border-radius: 999px;
-          padding: 3px 9px;
-          font-size: 11.5px;
+          border: none;
+          background: transparent;
+          color: var(--bc-ink);
+          font-family: inherit;
+          font-size: 12px;
           font-weight: 600;
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
+          padding: 0;
           cursor: pointer;
-          transition: background 0.15s ease;
+          text-decoration: underline;
+          text-decoration-color: var(--bc-rule);
+          text-underline-offset: 3px;
+          transition: text-decoration-color 0.14s ease, opacity 0.14s ease;
         }
-        .renew-btn:hover { background: rgba(5, 150, 105, 0.18); }
-        .renew-btn:disabled { opacity: 0.6; cursor: default; }
-        .renew-btn ha-icon { --mdc-icon-size: 13px; }
-        .meta-pill {
-          font-size: 11.5px;
-          color: var(--secondary-text-color);
-          display: inline-flex;
-          align-items: center;
-          gap: 4px;
-        }
-        .meta-pill ha-icon { --mdc-icon-size: 13px; }
+        .text-action:hover { text-decoration-color: var(--bc-ink); }
+        .text-action:disabled { opacity: 0.45; cursor: default; }
 
-        /* Cover Shelf Wall Mode */
+        .txt-danger { color: var(--bc-danger) !important; font-weight: 600; }
+        .txt-warn { color: var(--bc-warn) !important; font-weight: 600; }
+        .txt-ready { color: var(--bc-ready) !important; font-weight: 600; }
+        .txt-muted { color: var(--bc-muted); }
+        .txt-quiet { color: var(--bc-muted); font-size: 12px; }
+
+        /* Pure Gallery Cover Wall */
         .shelf-grid {
           display: grid;
-          grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
-          gap: 16px 14px;
+          grid-template-columns: repeat(auto-fill, minmax(132px, 1fr));
+          gap: 24px 18px;
         }
-        .shelf-card {
+        .shelf-item {
           display: flex;
           flex-direction: column;
           text-decoration: none;
           color: inherit;
-          transition: transform 0.15s ease;
+          transition: transform 0.16s ease;
         }
-        .shelf-card:hover { transform: translateY(-3px); }
+        .shelf-item:hover { transform: translateY(-3px); }
         .shelf-cover-box {
-          position: relative;
           width: 100%;
           aspect-ratio: 2 / 3;
-          margin-bottom: 8px;
+          margin-bottom: 9px;
         }
         .cover-lg {
           width: 100%;
           height: 100%;
-          border-radius: 10px;
-          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18);
+          border-radius: 3px;
+          box-shadow: 0 6px 18px rgba(0, 0, 0, 0.18), 0 1px 3px rgba(0, 0, 0, 0.12);
         }
-        .shelf-badge {
-          position: absolute;
-          bottom: 7px;
-          right: 7px;
-          font-size: 10.5px;
-          font-weight: 700;
-          padding: 2px 7px;
-          border-radius: 999px;
-          backdrop-filter: blur(8px);
-          background: rgba(15, 23, 42, 0.80);
-          color: #fff;
-        }
-        .shelf-badge.badge-danger { background: rgba(220, 38, 38, 0.92); color: #fff; }
-        .shelf-badge.badge-warn { background: rgba(217, 119, 6, 0.92); color: #fff; }
         .shelf-title {
-          font-size: 12.5px;
+          font-size: 13px;
           font-weight: 600;
-          line-height: 1.25;
+          line-height: 1.28;
+          color: var(--bc-ink);
           display: -webkit-box;
           -webkit-line-clamp: 2;
           -webkit-box-orient: vertical;
           overflow: hidden;
         }
         .shelf-author {
-          font-size: 11px;
-          color: var(--secondary-text-color);
+          font-size: 11.5px;
+          color: var(--bc-muted);
           margin-top: 2px;
           white-space: nowrap;
           overflow: hidden;
           text-overflow: ellipsis;
         }
+        .shelf-due {
+          font-size: 11.5px;
+          margin-top: 4px;
+          font-variant-numeric: tabular-nums;
+        }
 
         /* Empty State */
         .empty-state {
-          background: var(--bc-surface);
-          border: 1px dashed var(--bc-border);
-          border-radius: var(--bc-radius);
-          padding: 40px 20px;
+          padding: 48px 20px;
           text-align: center;
-          color: var(--secondary-text-color);
+          color: var(--bc-muted);
         }
-        .empty-state ha-icon { --mdc-icon-size: 34px; opacity: 0.65; margin-bottom: 8px; }
-        .empty-title { font-size: 15px; font-weight: 600; color: var(--primary-text-color); }
-        .empty-sub { font-size: 13px; margin-top: 4px; max-width: 380px; margin-inline: auto; }
+        .empty-title {
+          font-family: var(--bc-serif);
+          font-size: 20px;
+          color: var(--bc-ink);
+        }
+        .empty-sub { font-size: 13px; margin-top: 6px; }
 
         @keyframes bc-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
         .spin { animation: bc-spin 0.9s linear infinite; }
       </style>
 
-      <div class="shell">
-        <header class="hero">
-          <div class="hero-left">
-            <div class="brand-mark"><ha-icon icon="mdi:bookshelf"></ha-icon></div>
-            <div>
-              <div class="hero-title-row">
-                <span class="hero-title">${escapeHtml(this._config.title)}</span>
-                ${this._config.subtitle ? `<span class="hero-sub">${escapeHtml(this._config.subtitle)}</span>` : ""}
-              </div>
-              <div class="hero-meta">
-                ${syncedText ? `<span>${escapeHtml(syncedText)}</span>` : ""}
-                ${nextDueStr ? `<span>Next return: ${escapeHtml(nextDueStr)}</span>` : ""}
-                ${libUrl ? `<a href="${escapeHtml(libUrl)}" target="_blank" rel="noopener">Open catalog</a>` : ""}
-              </div>
-            </div>
+      <div class="page">
+        <header class="masthead">
+          <div>
+            ${kickerParts.length ? `<div class="kicker">${escapeHtml(kickerParts.join(" · "))}</div>` : ""}
+            <h1 class="masthead-title">${escapeHtml(this._config.title)}</h1>
           </div>
-          <div class="hero-actions">
-            <button class="pill-btn" data-action="refresh" ${this._refreshing ? "disabled" : ""}>
+          <div class="masthead-actions">
+            ${libUrl ? `<a class="link-btn" href="${escapeHtml(libUrl)}" target="_blank" rel="noopener">Open catalog</a>` : ""}
+            <button class="link-btn" data-action="refresh" ${this._refreshing ? "disabled" : ""}>
               <ha-icon icon="mdi:refresh" class="${this._refreshing ? "spin" : ""}"></ha-icon>
               <span>${this._refreshing ? "Syncing..." : "Refresh"}</span>
             </button>
-            <button class="pill-btn ${dueSoonRenewable > 0 ? "primary" : ""}" data-action="renew-due-soon" ${this._renewingAll ? "disabled" : ""}>
+            <button class="link-btn ${dueSoonRenewable > 0 ? "solid" : ""}" data-action="renew-due-soon" ${this._renewingAll ? "disabled" : ""}>
               <ha-icon icon="mdi:autorenew" class="${this._renewingAll ? "spin" : ""}"></ha-icon>
-              <span>${this._renewingAll ? "Renewing..." : dueSoonRenewable > 0 ? `Renew Due Soon (${dueSoonRenewable})` : "Renew Due Soon"}</span>
+              <span>${this._renewingAll ? "Renewing..." : dueSoonRenewable > 0 ? `Renew due soon (${dueSoonRenewable})` : "Renew due soon"}</span>
             </button>
           </div>
         </header>
 
-        <section class="kpi-grid">
-          <button class="kpi ${this._tab === "loans" ? "active" : ""}" data-action="tab" data-tab="loans">
-            <div class="kpi-icon ic-blue"><ha-icon icon="mdi:book-open-page-variant"></ha-icon></div>
-            <div>
-              <div class="kpi-val">${loansCount}</div>
-              <div class="kpi-lbl">Checked Out</div>
-            </div>
+        <section class="ledger">
+          <button class="ledger-cell ${this._tab === "loans" ? "active" : ""}" data-action="tab" data-tab="loans">
+            <div class="ledger-num">${loansCount}</div>
+            <div class="ledger-label">Checked out</div>
           </button>
-          <button class="kpi ${overdueCount > 0 ? "alert-red" : ""} ${this._tab === "overdue" ? "active" : ""}" data-action="tab" data-tab="overdue">
-            <div class="kpi-icon ic-red"><ha-icon icon="mdi:alert-circle-outline"></ha-icon></div>
-            <div>
-              <div class="kpi-val">${overdueCount}</div>
-              <div class="kpi-lbl">Overdue</div>
-            </div>
+          <button class="ledger-cell ${this._tab === "overdue" ? "active" : ""}" data-action="tab" data-tab="overdue">
+            <div class="ledger-num ${overdueCount > 0 ? "is-danger" : ""}">${overdueCount}</div>
+            <div class="ledger-label">Overdue</div>
           </button>
-          <button class="kpi ${dueSoonCount > 0 ? "alert-amber" : ""} ${this._tab === "due_soon" ? "active" : ""}" data-action="tab" data-tab="due_soon">
-            <div class="kpi-icon ic-amber"><ha-icon icon="mdi:clock-outline"></ha-icon></div>
-            <div>
-              <div class="kpi-val">${dueSoonCount}</div>
-              <div class="kpi-lbl">Due in 3 Days</div>
-            </div>
+          <button class="ledger-cell ${this._tab === "due_soon" ? "active" : ""}" data-action="tab" data-tab="due_soon">
+            <div class="ledger-num ${dueSoonCount > 0 ? "is-warn" : ""}">${dueSoonCount}</div>
+            <div class="ledger-label">Due in 3 days</div>
           </button>
-          <button class="kpi ${readyCount > 0 ? "alert-green" : ""} ${this._tab === "holds" ? "active" : ""}" data-action="tab" data-tab="holds">
-            <div class="kpi-icon ic-green"><ha-icon icon="mdi:bookmark-check-outline"></ha-icon></div>
-            <div>
-              <div class="kpi-val">${readyCount}</div>
-              <div class="kpi-lbl">Ready for Pickup</div>
-              <div class="kpi-sub">${holdsCount} total ${holdsCount === 1 ? "hold" : "holds"}</div>
-            </div>
+          <button class="ledger-cell ${this._tab === "holds" ? "active" : ""}" data-action="tab" data-tab="holds">
+            <div class="ledger-num ${readyCount > 0 ? "is-ready" : ""}">${readyCount}</div>
+            <div class="ledger-label">Ready for pickup${holdsCount > 0 ? ` (${holdsCount} holds)` : ""}</div>
           </button>
         </section>
 
         ${
           showFines
-            ? `<div class="fines-bar">
-                 <div class="fines-left">
-                   <ha-icon icon="mdi:cash-multiple"></ha-icon>
-                   <div>
-                     <span class="fines-title">Account Fines: $${finesVal.toFixed(2)}</span>
-                     <span class="fines-detail">${escapeHtml(finesDetail)}</span>
-                   </div>
-                 </div>
+            ? `<div class="fine-note">
+                 <strong>Account balance: $${finesVal.toFixed(2)}</strong>
+                 <span>${escapeHtml(finesDetail)}</span>
                </div>`
             : ""
         }
 
-        <div class="toolbar">
-          <div class="tabs">
-            <button class="tab-btn ${this._tab === "loans" ? "active" : ""}" data-action="tab" data-tab="loans">All Loans (${loansCount})</button>
-            <button class="tab-btn ${this._tab === "due_soon" ? "active" : ""}" data-action="tab" data-tab="due_soon">Due Soon (${dueSoonCount})</button>
-            <button class="tab-btn ${this._tab === "overdue" ? "active" : ""}" data-action="tab" data-tab="overdue">Overdue (${overdueCount})</button>
-            <button class="tab-btn ${this._tab === "holds" ? "active" : ""}" data-action="tab" data-tab="holds">Holds (${holdsCount})</button>
-          </div>
-          <div class="toolbar-right">
-            <div class="search-wrap">
+        <div class="controls">
+          <nav class="tabs">
+            <button class="tab-link ${this._tab === "loans" ? "active" : ""}" data-action="tab" data-tab="loans">All Loans<span class="tab-num">${loansCount}</span></button>
+            <button class="tab-link ${this._tab === "due_soon" ? "active" : ""}" data-action="tab" data-tab="due_soon">Due Soon<span class="tab-num">${dueSoonCount}</span></button>
+            <button class="tab-link ${this._tab === "overdue" ? "active" : ""}" data-action="tab" data-tab="overdue">Overdue<span class="tab-num">${overdueCount}</span></button>
+            <button class="tab-link ${this._tab === "holds" ? "active" : ""}" data-action="tab" data-tab="holds">Holds<span class="tab-num">${holdsCount}</span></button>
+          </nav>
+          <div class="controls-right">
+            <div class="search-box">
               <ha-icon icon="mdi:magnify" class="search-ic"></ha-icon>
-              <input id="bc-search" type="text" placeholder="Filter by title or author..." value="${escapeHtml(this._query)}" />
+              <input id="bc-search" type="text" placeholder="Search title or author..." value="${escapeHtml(this._query)}" />
               <button id="bc-clear" class="clear-btn" data-action="clear-search" style="display:${this._query ? "inline-flex" : "none"}" title="Clear">
                 <ha-icon icon="mdi:close"></ha-icon>
               </button>
             </div>
             ${
               this._tab !== "holds"
-                ? `<div class="view-toggle">
+                ? `<div class="view-switch">
                      <button class="view-btn ${this._view === "grouped" ? "active" : ""}" data-action="view" data-view="grouped" title="Grouped by due date">
                        <ha-icon icon="mdi:view-agenda-outline"></ha-icon>
                      </button>
-                     <button class="view-btn ${this._view === "shelf" ? "active" : ""}" data-action="view" data-view="shelf" title="Book cover wall">
+                     <button class="view-btn ${this._view === "shelf" ? "active" : ""}" data-action="view" data-view="shelf" title="Cover wall">
                        <ha-icon icon="mdi:view-grid-outline"></ha-icon>
                      </button>
                    </div>`
@@ -1211,13 +1100,13 @@ if (!window.customCards.some((c) => c.type === "bibliocommons-library-card")) {
     type: "bibliocommons-library-card",
     name: "BiblioCommons Library Card",
     description:
-      "Modern interactive book wall & due-date grouped library dashboard with one-click renewals.",
+      "Editorial bookshop-style library dashboard with real covers, due-date grouping, and one-click renewals.",
     preview: false,
   });
 }
 
 console.info(
   `%c BIBLIOCOMMONS-LIBRARY-CARD %c v${CARD_VERSION} `,
-  "color:#fff;background:#2563eb;font-weight:700;padding:2px 6px;border-radius:4px 0 0 4px;",
-  "color:#2563eb;background:#dbeafe;font-weight:700;padding:2px 6px;border-radius:0 4px 4px 0;"
+  "color:#fff;background:#18181b;font-weight:700;padding:2px 6px;",
+  "color:#18181b;background:#e4e4e7;font-weight:700;padding:2px 6px;"
 );

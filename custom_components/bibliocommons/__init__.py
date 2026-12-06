@@ -33,7 +33,7 @@ from .coordinator import BiblioCommonsCoordinator
 
 _LOGGER = logging.getLogger(__name__)
 
-CARD_VERSION = "0.2.1"
+CARD_VERSION = "0.2.2"
 CARD_STATIC_URL = f"/{DOMAIN}/bibliocommons-card.js"
 CARD_RESOURCE_URL = f"{CARD_STATIC_URL}?v={CARD_VERSION}"
 _FRONTEND_REGISTERED_KEY = f"{DOMAIN}_frontend_registered"
